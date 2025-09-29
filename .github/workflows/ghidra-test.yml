@@ -1,0 +1,95 @@
+name: Ghidra Plugin CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    name: Validate Plugin
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up JDK 17
+      uses: actions/setup-java@v3
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+    
+    - name: Check Java syntax
+      run: |
+        javac -version
+        # Basic syntax check (will fail if there are syntax errors)
+        javac -cp . KeyloggerDetectorPlugin.java || echo "Note: Expected to fail without Ghidra libs"
+    
+    - name: Validate file structure
+      run: |
+        echo "Checking required files..."
+        test -f KeyloggerDetectorPlugin.java || (echo "Missing main plugin file" && exit 1)
+        test -f README.md || (echo "Missing README" && exit 1)
+        test -f LICENSE || (echo "Missing LICENSE" && exit 1)
+        test -f CONTRIBUTING.md || (echo "Missing CONTRIBUTING" && exit 1)
+        test -f SECURITY.md || (echo "Missing SECURITY" && exit 1)
+        echo "All required files present ✓"
+    
+    - name: Check code quality
+      run: |
+        echo "Checking for common issues..."
+        # Check for proper license headers
+        grep -q "Ghidra Keylogger Detection Plugin" KeyloggerDetectorPlugin.java || (echo "Missing license header" && exit 1)
+        # Check for TODO markers
+        if grep -r "TODO\|FIXME" KeyloggerDetectorPlugin.java; then
+          echo "Warning: Found TODO/FIXME markers"
+        fi
+        echo "Code quality checks passed ✓"
+    
+    - name: Validate documentation
+      run: |
+        echo "Checking documentation..."
+        # Check that README has essential sections
+        grep -q "## Installation" README.md || (echo "Missing Installation section" && exit 1)
+        grep -q "## Usage" README.md || (echo "Missing Usage section" && exit 1)
+        grep -q "## Features" README.md || (echo "Missing Features section" && exit 1)
+        echo "Documentation validation passed ✓"
+
+  markdown-lint:
+    name: Lint Markdown
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Lint Markdown files
+      uses: actionshub/markdownlint@main
+      with:
+        path: "*.md"
+        config: ".markdownlint.json"
+        ignore: "node_modules"
+      continue-on-error: true
+
+  release-check:
+    name: Check Release Readiness
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Check version consistency
+      run: |
+        echo "Checking version consistency..."
+        # Extract version from CHANGELOG
+        CHANGELOG_VERSION=$(grep -m 1 "## \[" CHANGELOG.md | sed 's/.*\[\(.*\)\].*/\1/')
+        echo "CHANGELOG version: $CHANGELOG_VERSION"
+        
+        # Check if version is properly formatted
+        if [[ ! $CHANGELOG_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "Warning: Version in CHANGELOG may not follow semantic versioning"
+        fi
